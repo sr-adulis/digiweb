@@ -41,6 +41,7 @@
   .grade { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
   .grade .ladrilho { background:var(--cartao); border:1px dashed var(--linha); border-radius:16px; padding:18px 12px; color:var(--apagado); text-align:center; font-size:15px; }
   .nota { color:var(--apagado); font-size:14px; margin-top:10px; }
+  ol.passos { margin:12px 0 14px; padding-left:22px; font-size:15px; } ol.passos li { margin:6px 0; }
   [hidden] { display:none !important; }
 </style>
 </head>
@@ -63,6 +64,19 @@
   <div class="cartao">
     <div class="estado"><div id="bola" class="bola"></div><div><b id="estado-titulo">Desk</b><span id="estado-texto">Toque em Ligar para acordar o desk pelo iPod de casa.</span></div></div>
     <button id="ligar" class="principal">Ligar o desk</button>
+  </div>
+
+  <h2>Atalho «Ligar o desk» (uma vez só)</h2>
+  <div class="cartao">
+    <div class="nota" style="margin-top:0">O ntfy não aceita envio vindo de página da web, então quem manda o «ligar» é um Atalho do iPhone. As respostas continuam aparecendo aqui.</div>
+    <ol class="passos">
+      <li>Toque em <b>Copiar endereço</b>.</li>
+      <li>Abra o app <b>Atalhos</b> › <b>+</b> › <b>Adicionar Ação</b> › procure <b>Obter conteúdo de URL</b>.</li>
+      <li>Toque em «URL» e cole o endereço.</li>
+      <li>No alto, dê o nome <b>Ligar o desk</b> (exatamente assim) e toque em OK.</li>
+    </ol>
+    <button id="copiar">Copiar endereço</button>
+    <div id="copiado" class="nota"></div>
   </div>
 
   <h2>Respostas do iPod</h2>
@@ -135,24 +149,29 @@ function ouvir() {
   };
 }
 
-async function ligar() {
-  $("ligar").disabled = true;
-  estado("esperando", "Mandando…", "Avisando o iPod de casa.");
-  try {
-    const r = await fetch(NTFY + encodeURIComponent(cfg.canal), { method: "POST", body: "ligar" });
-    if (!r.ok) throw new Error("ntfy " + r.status);
-    estado("esperando", "Pedido enviado", "O iPod responde aqui em alguns segundos.");
-  } catch (e) {
-    estado("erro", "Não deu para mandar", "Sem internet? Tente de novo. (" + e.message + ")");
-  } finally {
-    setTimeout(() => { $("ligar").disabled = false; }, 4000);
-  }
+// 17/12: o ntfy.sh recusa (403 «blocked») envio vindo de página de outro site; quem envia é o Atalho «Ligar o desk» do
+// iPhone (app, como o iPod e o DigiCentral). A página só abre o Atalho e volta sozinha (x-success) para ver as respostas.
+const ATALHO = "Ligar o desk";
+const enderecoLigar = () => NTFY + encodeURIComponent(cfg.canal) + "/publish?message=ligar";
+
+function ligar() {
+  estado("esperando", "Abrindo o Atalho…", "Se nada abrir, crie o Atalho «" + ATALHO + "» (passos abaixo).");
+  const volta = location.href.split("#")[0];
+  location.href = "shortcuts://x-callback-url/run-shortcut?name=" + encodeURIComponent(ATALHO) +
+    "&x-success=" + encodeURIComponent(volta) + "&x-error=" + encodeURIComponent(volta + "#erro-atalho");
+}
+
+async function copiar() {
+  try { await navigator.clipboard.writeText(enderecoLigar()); $("copiado").textContent = "Copiado. Agora cole no Atalho."; }
+  catch (e) { $("copiado").textContent = "Não deu para copiar: " + e.message; }
 }
 
 function entrarCom(c) {
   cfg = c;
   mostrar("inicio");
   ouvir();
+  if (typeof erroAtalho !== "undefined" && erroAtalho)
+    estado("erro", "O Atalho não rodou", "Confira se ele se chama exatamente «" + ATALHO + "» (passos abaixo).");
 }
 
 async function entrar() {
@@ -178,6 +197,9 @@ async function entrar() {
 $("entrar").addEventListener("click", entrar);
 $("senha").addEventListener("keydown", e => { if (e.key === "Enter") entrar(); });
 $("ligar").addEventListener("click", ligar);
+$("copiar").addEventListener("click", copiar);
+const erroAtalho = location.hash === "#erro-atalho";
+if (erroAtalho) history.replaceState(null, "", location.pathname);
 $("sair").addEventListener("click", () => {
   localStorage.removeItem(GUARDA); if (ouvinte) ouvinte.close(); cfg = null; mostrar("entrar");
 });
