@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="DigiWeb">
+<meta name="theme-color" content="#0e1116">
+<meta name="robots" content="noindex, nofollow">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icone.png">
+<title>DigiWeb</title>
+<style>
+  :root { --fundo:#0e1116; --cartao:#171b22; --linha:#262c36; --texto:#e8ecf1; --apagado:#8b95a3; --verde:#3ecf8e; --amarelo:#f5c451; --vermelho:#ff6b6b; --azul:#5aa9ff; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; background:var(--fundo); color:var(--texto); font:17px/1.4 -apple-system, "SF Pro Text", "Segoe UI", Roboto, sans-serif; }
+  body { padding:calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 24px); max-width:520px; margin:0 auto; }
+  h1 { font-size:26px; margin:4px 0 18px; letter-spacing:.2px; }
+  h2 { font-size:15px; text-transform:uppercase; letter-spacing:.8px; color:var(--apagado); margin:26px 0 10px; font-weight:600; }
+  .cartao { background:var(--cartao); border:1px solid var(--linha); border-radius:16px; padding:16px; }
+  .estado { display:flex; align-items:center; gap:12px; }
+  .bola { width:14px; height:14px; border-radius:50%; background:var(--apagado); flex:none; }
+  .bola.ok { background:var(--verde); } .bola.esperando { background:var(--amarelo); } .bola.erro { background:var(--vermelho); }
+  .estado b { display:block; font-size:19px; }
+  .estado span { color:var(--apagado); font-size:15px; }
+  button { font:inherit; border:0; border-radius:14px; padding:16px; width:100%; color:var(--texto); background:#232935; cursor:pointer; }
+  button:active { transform:scale(.98); }
+  button.principal { background:var(--azul); color:#06111f; font-weight:700; font-size:19px; padding:20px; margin-top:14px; }
+  button.principal:disabled { opacity:.5; }
+  button.fraco { background:transparent; color:var(--apagado); padding:12px; font-size:15px; }
+  input[type=password] { font:inherit; width:100%; padding:16px; border-radius:14px; border:1px solid var(--linha); background:#0b0e13; color:var(--texto); margin:10px 0 12px; }
+  label.lembrar { display:flex; gap:10px; align-items:center; color:var(--apagado); font-size:15px; margin-bottom:14px; }
+  label.lembrar input { width:22px; height:22px; }
+  .erro-texto { color:var(--vermelho); font-size:15px; min-height:20px; }
+  ol.respostas { list-style:none; margin:0; padding:0; }
+  ol.respostas li { padding:10px 0; border-top:1px solid var(--linha); font-size:15px; }
+  ol.respostas li:first-child { border-top:0; }
+  ol.respostas time { color:var(--apagado); margin-right:8px; font-variant-numeric:tabular-nums; }
+  .grade { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .grade .ladrilho { background:var(--cartao); border:1px dashed var(--linha); border-radius:16px; padding:18px 12px; color:var(--apagado); text-align:center; font-size:15px; }
+  .nota { color:var(--apagado); font-size:14px; margin-top:10px; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+
+<section id="tela-entrar" hidden>
+  <h1>DigiWeb</h1>
+  <div class="cartao">
+    <div>Senha</div>
+    <input id="senha" type="password" autocomplete="current-password" enterkeyhint="go">
+    <label class="lembrar"><input id="lembrar" type="checkbox" checked> Lembrar neste iPhone</label>
+    <button id="entrar" class="principal">Entrar</button>
+    <div id="erro-entrar" class="erro-texto"></div>
+  </div>
+  <p class="nota">Para abrir como app: no Safari, Compartilhar › Adicionar à Tela de Início.</p>
+</section>
+
+<section id="tela-inicio" hidden>
+  <h1>DigiWeb</h1>
+  <div class="cartao">
+    <div class="estado"><div id="bola" class="bola"></div><div><b id="estado-titulo">Desk</b><span id="estado-texto">Toque em Ligar para acordar o desk pelo iPod de casa.</span></div></div>
+    <button id="ligar" class="principal">Ligar o desk</button>
+  </div>
+
+  <h2>Respostas do iPod</h2>
+  <div class="cartao"><ol id="respostas" class="respostas"><li id="sem-respostas"><span>Nenhuma ainda.</span></li></ol></div>
+
+  <h2>Com o desk ligado</h2>
+  <div class="grade">
+    <div class="ladrilho">Deck de atalhos<br><small>fase 2</small></div>
+    <div class="ladrilho">Remoto de produtividade<br><small>fase 2</small></div>
+  </div>
+
+  <button id="sair" class="fraco">Esquecer neste iPhone</button>
+</section>
+
+<script>
+"use strict";
+// DigiWeb (17/12/2026): a página do iPhone. O cofre.json (público) só tem dados cifrados; a senha dele abre o cofre no próprio
+// iPhone (PBKDF2-SHA256 + AES-GCM, Web Crypto) e dá o canal do ntfy que o iPod de casa escuta. «Ligar» = POST "ligar" no canal;
+// as respostas do iPod chegam no canal "<canal>-resposta" (o mesmo do tools/ipod/ligar_pc_ipod.py e do DigiCentral).
+const NTFY = "https://ntfy.sh/";
+const GUARDA = "digiweb.cofre.v1";
+const $ = id => document.getElementById(id);
+let cfg = null, ouvinte = null;
+
+const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+
+async function abrirCofre(cofre, senha) {
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(senha), "PBKDF2", false, ["deriveKey"]);
+  const chave = await crypto.subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt: b64(cofre.sal), iterations: cofre.iteracoes },
+    base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+  const claro = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(cofre.iv) }, chave, b64(cofre.dados));
+  return JSON.parse(new TextDecoder().decode(claro));
+}
+
+function mostrar(tela) {
+  $("tela-entrar").hidden = tela !== "entrar";
+  $("tela-inicio").hidden = tela !== "inicio";
+}
+
+function estado(tipo, titulo, texto) {
+  $("bola").className = "bola" + (tipo ? " " + tipo : "");
+  $("estado-titulo").textContent = titulo;
+  $("estado-texto").textContent = texto;
+}
+
+function hora(seg) {
+  return new Date(seg * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+}
+
+const vistos = new Set();
+function resposta(id, quando, texto) {
+  if (vistos.has(id)) return;
+  vistos.add(id);
+  const s = $("sem-respostas"); if (s) s.remove();
+  const li = document.createElement("li");
+  const t = document.createElement("time"); t.textContent = hora(quando);
+  li.append(t, document.createTextNode(texto));
+  $("respostas").prepend(li);
+  if (/ligou|já está ligado/i.test(texto)) estado("ok", "Desk ligado", texto);
+  else if (/não respondeu/i.test(texto)) estado("erro", "Desk não respondeu", texto);
+  else if (/conferindo|enviado/i.test(texto)) estado("esperando", "Acordando o desk…", texto);
+}
+
+function ouvir() {
+  if (ouvinte) ouvinte.close();
+  // since=30m: mostra também as respostas recentes ao abrir o app.
+  ouvinte = new EventSource(NTFY + encodeURIComponent(cfg.canal + "-resposta") + "/sse?since=30m");
+  ouvinte.onmessage = ev => {
+    try { const m = JSON.parse(ev.data); if (m.event === "message") resposta(m.id, m.time, m.message); } catch (e) {}
+  };
+}
+
+async function ligar() {
+  $("ligar").disabled = true;
+  estado("esperando", "Mandando…", "Avisando o iPod de casa.");
+  try {
+    const r = await fetch(NTFY + encodeURIComponent(cfg.canal), { method: "POST", body: "ligar" });
+    if (!r.ok) throw new Error("ntfy " + r.status);
+    estado("esperando", "Pedido enviado", "O iPod responde aqui em alguns segundos.");
+  } catch (e) {
+    estado("erro", "Não deu para mandar", "Sem internet? Tente de novo. (" + e.message + ")");
+  } finally {
+    setTimeout(() => { $("ligar").disabled = false; }, 4000);
+  }
+}
+
+function entrarCom(c) {
+  cfg = c;
+  mostrar("inicio");
+  ouvir();
+}
+
+async function entrar() {
+  const senha = $("senha").value;
+  $("erro-entrar").textContent = "";
+  if (!senha) { $("erro-entrar").textContent = "Digite a senha."; return; }
+  $("entrar").disabled = true; $("entrar").textContent = "Abrindo…";
+  try {
+    const r = await fetch("cofre.json", { cache: "no-store" });
+    if (!r.ok) throw new Error("sem cofre");
+    const c = await abrirCofre(await r.json(), senha);
+    if (!c || !c.canal) throw new Error("cofre vazio");
+    if ($("lembrar").checked) localStorage.setItem(GUARDA, JSON.stringify(c));
+    $("senha").value = "";
+    entrarCom(c);
+  } catch (e) {
+    $("erro-entrar").textContent = e.name === "OperationError" ? "Senha errada." : "Não deu para abrir: " + e.message;
+  } finally {
+    $("entrar").disabled = false; $("entrar").textContent = "Entrar";
+  }
+}
+
+$("entrar").addEventListener("click", entrar);
+$("senha").addEventListener("keydown", e => { if (e.key === "Enter") entrar(); });
+$("ligar").addEventListener("click", ligar);
+$("sair").addEventListener("click", () => {
+  localStorage.removeItem(GUARDA); if (ouvinte) ouvinte.close(); cfg = null; mostrar("entrar");
+});
+document.addEventListener("visibilitychange", () => { if (!document.hidden && cfg) ouvir(); });
+
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+
+try {
+  const g = JSON.parse(localStorage.getItem(GUARDA) || "null");
+  if (g && g.canal) entrarCom(g); else mostrar("entrar");
+} catch (e) { mostrar("entrar"); }
+
+window.DigiWeb = { abrirCofre }; // para o teste
+</script>
+</body>
+</html>
