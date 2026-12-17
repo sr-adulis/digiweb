@@ -136,6 +136,12 @@ function resposta(id, quando, texto) {
   const t = document.createElement("time"); t.textContent = hora(quando);
   li.append(t, document.createTextNode(texto));
   $("respostas").prepend(li);
+  // 17/12 (ele: «se fechar, vai continuar falando que tá ligado»): resposta de mais de 2 min só entra na lista; o estado
+  // diz de quando ela é, sem afirmar que o desk está ligado agora.
+  if (Date.now() / 1000 - quando > 120) {
+    estado("", "Desk: sem resposta recente", "Última resposta do iPod às " + hora(quando) + ": «" + texto + "». Toque em Ligar para conferir.");
+    return;
+  }
   if (/ligou|já está ligado/i.test(texto)) estado("ok", "Desk ligado", texto);
   else if (/não respondeu/i.test(texto)) estado("erro", "Desk não respondeu", texto);
   else if (/conferindo|enviado/i.test(texto)) estado("esperando", "Acordando o desk…", texto);
